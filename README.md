@@ -1,13 +1,29 @@
 # ShipOfficial agent skills
 
-Agent Skills (SKILL.md files) for the free MCP servers maintained by ShipOfficial.
-Each skill tells an AI agent how to connect one server, hosted or self-hosted, and how
-to use its tools for common tasks.
+Agent Skills (SKILL.md files) for ShipOfficial, packaged both as skills and as a Claude Code plugin.
+Seven skills tell an AI agent how to connect one of the free ShipOfficial MCP servers, hosted or
+self-hosted, and how to use its tools for common tasks. The `openapi-to-mcp` skill helps an agent
+audit any OpenAPI spec for MCP readiness and context-window bloat and generate a curated MCP server.
 
 ## Install
 
+As Agent Skills (Claude Code, Cursor, Codex and other agents that support the Agent Skills spec):
+
 ```bash
 npx skills add shipofficial/skills
+```
+
+As a Claude Code plugin (this repository is also a plugin marketplace):
+
+```text
+/plugin install shipofficial --marketplace shipofficial/skills
+```
+
+Or, from a shell:
+
+```bash
+claude plugin marketplace add shipofficial/skills
+claude plugin install shipofficial@shipofficial
 ```
 
 Install a single skill:
@@ -29,6 +45,7 @@ and work with agents that support it, including Claude Code, Cursor and Codex.
 
 | Skill | Server | Tools | Hosted endpoint |
 |---|---|---|---|
+| [openapi-to-mcp](skills/openapi-to-mcp/SKILL.md) | Audit an OpenAPI 3.x / Swagger 2.0 spec for MCP readiness and context cost, curate the tool list, generate a server with [mcpgen](https://github.com/shipofficial/mcpgen) or the free [Studio](https://shipofficial.dev/app/) | n/a (bundled local audit script) | n/a |
 | [billbee-mcp](skills/billbee-mcp/SKILL.md) | [Billbee](https://github.com/shipofficial/billbee-mcp): orders, invoices, products, stock, customers, shipments | 21 | https://mcp.shipofficial.dev/billbee/mcp |
 | [column-mcp](skills/column-mcp/SKILL.md) | [Column](https://github.com/shipofficial/column-mcp): bank accounts, counterparties, ACH, wire and book transfers | 22 | https://mcp.shipofficial.dev/column/mcp |
 | [sevdesk-mcp](skills/sevdesk-mcp/SKILL.md) | [sevDesk](https://github.com/shipofficial/sevdesk-mcp): contacts, invoices, vouchers, bank transactions, products | 22 | https://mcp.shipofficial.dev/sevdesk/mcp |

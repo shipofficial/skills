@@ -1,0 +1,10 @@
+{
+  "name": "shipofficial",
+  "description": "Audit OpenAPI specs for MCP context bloat, generate curated read-only-by-default MCP servers, and connect the ShipOfficial demo MCP servers.",
+  "version": "1.1.0",
+  "author": { "name": "ShipOfficial", "url": "https://shipofficial.dev" },
+  "homepage": "https://github.com/shipofficial/skills",
+  "repository": "https://github.com/shipofficial/skills",
+  "license": "MIT",
+  "keywords": ["mcp", "openapi", "agent-skills", "mcp-server", "context-window"]
+}
