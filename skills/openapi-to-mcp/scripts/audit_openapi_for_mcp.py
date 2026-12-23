@@ -69,20 +69,45 @@ def _parse_yaml(text: str):
         sys.exit(f"Spec is neither valid JSON nor valid YAML: {str(e).splitlines()[0]}")
 
 
+# Keywords whose value is literal data (a sample payload), not part of the spec structure.
+LITERAL_KEYS = {"example", "default", "const", "enum"}
+# Keywords whose value maps names to schemas; a schema may be named "example", "default", etc.
+SCHEMA_MAP_KEYS = {"properties", "patternProperties", "dependentSchemas", "definitions", "$defs"}
+
+
 def external_refs(doc) -> list[str]:
-    """Every $ref that points outside this document (another file or a URL), with its location."""
-    found, stack = [], [("", doc)]
+    """Every $ref that points outside this document (another file or a URL), with its location.
+
+    Literal data is not searched: values of example, default, const and enum, x- extension
+    values, schema-level examples lists, and the value of an Example Object. Names inside
+    properties (and similar schema maps) are schema names, so a property called "example"
+    is still searched. An Example Object entry under a media type's or components' examples
+    map can itself be a $ref, and that $ref is still checked.
+    """
+    found, stack = [], [(doc, "", None, None, False)]  # node, location, key, parent key, node is an Example Object
     while stack:
-        where, node = stack.pop()
+        node, where, key, pkey, is_example_object = stack.pop()
+        if not isinstance(node, (dict, list)):
+            continue
+        if key is not None and pkey not in SCHEMA_MAP_KEYS:
+            if key in LITERAL_KEYS or key.startswith("x-"):
+                continue
+            if key == "examples" and isinstance(node, list):
+                continue  # schema-level examples: a list of sample values
+        if is_example_object and key == "value":
+            continue  # Example Object payload
+        # entries of a media type's or components' "examples" map are Example Objects (or a $ref to one)
+        child_is_example = key == "examples" and isinstance(node, dict) and pkey not in SCHEMA_MAP_KEYS
         if isinstance(node, dict):
             ref = node.get("$ref")
             if isinstance(ref, str) and not ref.startswith("#"):
                 found.append(f"{where or '/'}: {ref}")
             for k, v in node.items():
-                stack.append((f"{where}/{k}", v))
-        elif isinstance(node, list):
+                stack.append((v, f"{where}/{k}", str(k), key, child_is_example or is_example_object))
+        else:
             for i, v in enumerate(node):
-                stack.append((f"{where}/{i}", v))
+                # list items keep the list's key, e.g. enum/0 or examples/0
+                stack.append((v, f"{where}/{i}", key, pkey, False))
     return sorted(found)
 
 
