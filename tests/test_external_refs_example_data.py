@@ -82,6 +82,30 @@ class TestRealRefsStillRefused(ExampleDataCase):
         c = base(); media(c)["schema"] = {"type": "object", "properties": {"example": {"$ref": "./example-schema.json"}}}
         self.assertRefused(c, "./example-schema.json")
 
+    def test_property_named_examples_with_external_ref(self):
+        c = base(); media(c)["schema"] = {"type": "object", "properties": {"examples": {"$ref": "./examples-schema.json"}}}
+        self.assertRefused(c, "./examples-schema.json")
+
+    def test_property_named_examples_nested_external_ref(self):
+        c = base(); media(c)["schema"] = {"type": "object", "properties": {"examples": {"type": "object", "properties": {
+            "inner": {"$ref": "./inner.json"}}}}}
+        self.assertRefused(c, "./inner.json")
+
+    def test_property_named_examples_as_list_schema_items(self):
+        # a property literally named "examples" whose schema uses a list keyword is still a schema, not sample data
+        c = base(); media(c)["schema"] = {"type": "object", "properties": {"examples": {"oneOf": [{"$ref": "./one.json"}]}}}
+        self.assertRefused(c, "./one.json")
+
+    def test_parameter_examples_entry_ref(self):
+        c = base()
+        c["paths"]["/pets"]["get"]["parameters"] = [{"name": "q", "in": "query", "schema": {"type": "string"},
+                                                     "examples": {"sample": {"$ref": "./examples/q.json"}}}]
+        self.assertRefused(c, "./examples/q.json")
+
+    def test_components_examples_entry_value_is_data(self):
+        c = base(); c["components"] = {"examples": {"Pet": {"value": {"$ref": "./payload.json"}}}}
+        self.assertAccepted(c)
+
     def test_properties_named_default_enum_and_x(self):
         c = base(); media(c)["schema"] = {"type": "object", "properties": {
             "default": {"$ref": "./d.json"}, "enum": {"$ref": "./e.json"}, "x-foo": {"$ref": "./x.json"}}}

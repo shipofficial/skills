@@ -69,6 +69,43 @@ def _parse_yaml(text: str):
         sys.exit(f"Spec is neither valid JSON nor valid YAML: {str(e).splitlines()[0]}")
 
 
+def find_cycle(doc):
+    """Location of a container that contains itself, e.g. a YAML alias pointing back to an ancestor.
+
+    YAML aliases are kept as shared objects by PyYAML, so a self-referencing alias makes a real
+    cycle in the parsed document, and any walk over it that does not track visited containers
+    never ends. Shared but non-cyclic aliases are fine: each container is checked once, so
+    heavily shared ("billion laughs" style) documents stay linear. Returns None if there is no cycle.
+    """
+    WHITE, GREY, BLACK = 0, 1, 2
+    state = {}
+    # explicit stack of (container, location, leaving) frames, so deep documents do not hit recursion limits
+    stack = [(doc, "", False)]
+    while stack:
+        node, where, leaving = stack.pop()
+        if not isinstance(node, (dict, list)):
+            continue
+        if leaving:
+            state[id(node)] = BLACK
+            continue
+        st = state.get(id(node), WHITE)
+        if st == GREY:
+            return where or "/"
+        if st == BLACK:
+            continue
+        state[id(node)] = GREY
+        stack.append((node, where, True))
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if isinstance(v, (dict, list)):
+                    stack.append((v, f"{where}/{k}", False))
+        else:
+            for i, v in enumerate(node):
+                if isinstance(v, (dict, list)):
+                    stack.append((v, f"{where}/{i}", False))
+    return None
+
+
 # Keywords whose value is literal data (a sample payload), not part of the spec structure.
 LITERAL_KEYS = {"example", "default", "const", "enum"}
 # Keywords whose value maps names to schemas; a schema may be named "example", "default", etc.
@@ -84,11 +121,15 @@ def external_refs(doc) -> list[str]:
     is still searched. An Example Object entry under a media type's or components' examples
     map can itself be a $ref, and that $ref is still checked.
     """
-    found, stack = [], [(doc, "", None, None, False)]  # node, location, key, parent key, node is an Example Object
+    found, seen = [], set()
+    stack = [(doc, "", None, None, False)]  # node, location, key, parent key, inside an Example Object
     while stack:
         node, where, key, pkey, is_example_object = stack.pop()
         if not isinstance(node, (dict, list)):
             continue
+        if id(node) in seen:
+            continue  # shared alias already scanned (load() rejects cyclic documents before this)
+        seen.add(id(node))
         if key is not None and pkey not in SCHEMA_MAP_KEYS:
             if key in LITERAL_KEYS or key.startswith("x-"):
                 continue
@@ -100,7 +141,7 @@ def external_refs(doc) -> list[str]:
         child_is_example = key == "examples" and isinstance(node, dict) and pkey not in SCHEMA_MAP_KEYS
         if isinstance(node, dict):
             ref = node.get("$ref")
-            if isinstance(ref, str) and not ref.startswith("#"):
+            if isinstance(ref, str) and not is_internal_ref(ref):
                 found.append(f"{where or '/'}: {ref}")
             for k, v in node.items():
                 stack.append((v, f"{where}/{k}", str(k), key, child_is_example or is_example_object))
@@ -135,6 +176,11 @@ def load(path: Path):
         sys.exit("Missing 'openapi' (3.x) or 'swagger' (2.0) root field.")
     if not isinstance(doc.get("paths"), dict):
         sys.exit("Spec has no 'paths' object.")
+    cyc = find_cycle(doc)
+    if cyc is not None:
+        sys.exit(f"Spec contains a circular reference: the value at '{cyc}' contains itself, "
+                 "for example through a YAML alias that points back to an enclosing object or list. "
+                 "Remove the cycle (inline or restructure that part) and run the audit again.")
     ext = external_refs(doc)
     if ext:
         shown = "; ".join(ext[:5]) + (f"; and {len(ext) - 5} more" if len(ext) > 5 else "")
@@ -143,10 +189,22 @@ def load(path: Path):
     return doc, raw
 
 
+def is_internal_ref(ref: str) -> bool:
+    """True for a reference to this document: '#/...' pointer, '#' or '' (both mean the whole current document)."""
+    return ref == "" or ref.startswith("#")
+
+
 def resolve(doc, obj, seen=None):
     seen = seen or set()
     while isinstance(obj, dict) and isinstance(obj.get("$ref"), str):
         ref = obj["$ref"]
+        if ref in ("", "#"):
+            # Empty URI reference (or '#') = the current document itself (RFC 3986, sections 4.4 and 5.4).
+            if ref in seen:
+                return {}
+            seen.add(ref)
+            obj = doc
+            continue
         if not ref.startswith("#/") or ref in seen:
             return {}
         seen.add(ref)
