@@ -140,6 +140,11 @@ as remote Streamable HTTP endpoints. They answer `initialize` and `tools/list` w
 credentials; calling the vendor API needs the user's own vendor credentials, sent as
 `X-Upstream-*` request headers. All are read-only by default.
 
+Those headers go to ShipOfficial's server, which forwards them to the vendor and does not store or
+log them. Tell the user this before they add a credential, suggest a sandbox or limited-scope key
+where the vendor offers one, and for production keys suggest running the open-source server
+themselves (https://github.com/shipofficial).
+
 | Demo | Endpoint | Credential header(s) | Skill |
 |---|---|---|---|
 | Billbee | https://mcp.shipofficial.dev/billbee/mcp | `X-Upstream-Billbee-Username`, `X-Upstream-Billbee-Api-Password`, `X-Upstream-Billbee-Api-Key` | [`skills/billbee-mcp`](https://github.com/shipofficial/skills/blob/main/skills/billbee-mcp/SKILL.md) |
